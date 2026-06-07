@@ -35,34 +35,34 @@ class OpenAILLM:
 import requests
 
 
+import requests
+import json
+
 class LocalLLM:
 
-    def __init__(self, model="llama3"):
+    def __init__(self, model="llama3:latest"):
         self.model = model
 
-    def __call__(self, prompt):
+    def stream(self, prompt):
+        """
+        Generator for streaming tokens from Ollama
+        """
 
-        try:
-            response = requests.post(
-                "http://localhost:11434/api/generate",
-                json={
-                    "model": self.model,
-                    "prompt": prompt,
-                    "stream": False
-                }
-            )
+        response = requests.post(
+            "http://localhost:11434/api/generate",
+            json={
+                "model": self.model,
+                "prompt": prompt,
+                "stream": True
+            },
+            stream=True
+        )
 
-            result = response.json()
+        for line in response.iter_lines():
+            if line:
+                data = json.loads(line.decode("utf-8"))
+                if "response" in data:
+                    yield data["response"]
 
-            # DEBUG SAFETY (VERY IMPORTANT)
-            if "response" in result:
-                return result["response"]
-
-            elif "error" in result:
-                return f"[OLLAMA ERROR] {result['error']}"
-
-            else:
-                return f"[UNEXPECTED RESPONSE] {result}"
-
-        except Exception as e:
-            return f"[REQUEST FAILED] {str(e)}"
+                if data.get("done"):
+                    break
