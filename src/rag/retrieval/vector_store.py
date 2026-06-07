@@ -57,7 +57,7 @@ class VectorStore:
             points=points
         )
 
-    def search(self, query_vector, top_k=5):
+    def search(self, query_vector, top_k=3):
 
         results = self.client.query_points(
             collection_name=self.collection_name,
