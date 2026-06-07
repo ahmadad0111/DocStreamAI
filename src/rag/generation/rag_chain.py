@@ -1,3 +1,4 @@
+from src.core.logging import logger
 class RAGChain:
 
     def __init__(self, embedder, vector_store, llm):
@@ -6,10 +7,11 @@ class RAGChain:
         self.llm = llm
 
     def retrieve(self, query, top_k=5):
-
+        logger.info("Generating query embedding")
         query_vec = self.embedder.model.encode(query).tolist()
-
+        logger.info("Searching vector database")
         results = self.vector_store.search(query_vec, top_k=top_k)
+        logger.info(f"Retrieved {len(results)} chunks")
 
         return results
 
@@ -50,52 +52,15 @@ class RAGChain:
 
         return prompt
 
-    # def generate(self, query):
-
-    #     chunks = self.retrieve(query)
-
-    #     prompt = self.build_prompt(query, chunks)
-
-    #     response = self.llm(prompt)
-
-    #     return response, chunks
 
     def generate(self, query):
 
-        # 1. Retrieve
-        chunks = self.retrieve(query)
+        chunks = self._prepare_chunks(query)
 
-        # 2. FILTER low-quality chunks (IMPORTANT)
-        filtered = []
-        for c in chunks:
-            score = getattr(c, "score", None)
-
-            # fallback safety if score not available
-            if score is None or score >= 0.78:
-                filtered.append(c)
-
-        chunks = filtered[:5]  # keep top 5 only
-
-        # 3. DEDUPLICATE chunks (VERY IMPORTANT)
-        seen = set()
-        unique_chunks = []
-
-        for c in chunks:
-            text = c.payload["text"]
-
-            if text not in seen:
-                unique_chunks.append(c)
-                seen.add(text)
-
-        chunks = unique_chunks
-
-        # 4. Build prompt
         prompt = self.build_prompt(query, chunks)
 
-        # 5. Generate response
         response = self.llm(prompt)
 
-        # 6. Return structured output (production style)
         return {
             "answer": response,
             "sources": [
@@ -106,3 +71,38 @@ class RAGChain:
                 for c in chunks
             ]
         }
+    def _prepare_chunks(self, query):
+
+        chunks = self.retrieve(query)
+
+        # filter
+        filtered = []
+        for c in chunks:
+            score = getattr(c, "score", None)
+            if score is None or score >= 0.78:
+                filtered.append(c)
+
+        chunks = filtered[:5]
+
+        # deduplicate
+        seen = set()
+        unique_chunks = []
+
+        for c in chunks:
+            text = c.payload["text"]
+
+            if text not in seen:
+                unique_chunks.append(c)
+                seen.add(text)
+
+        return unique_chunks
+
+
+    def stream(self, query):
+
+        chunks = self._prepare_chunks(query)
+
+        prompt = self.build_prompt(query, chunks)
+
+        for token in self.llm.stream(prompt):
+            yield token

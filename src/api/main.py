@@ -1,5 +1,8 @@
 from fastapi import FastAPI
-from src.api.schemas import QueryRequest, QueryResponse, Source
+from fastapi.middleware.cors import CORSMiddleware
+
+from src.api.schemas import QueryRequest
+from src.services.rag_service import RAGService
 
 from src.rag.embeddings.embedder import Embedder
 from src.rag.retrieval.vector_store import VectorStore
@@ -7,10 +10,11 @@ from src.rag.generation.llm import LocalLLM
 from src.rag.generation.rag_chain import RAGChain
 from fastapi.responses import StreamingResponse
 import json
-from fastapi.middleware.cors import CORSMiddleware
-
+from src.core.config import Config
+from src.core.logging import logger
 
 app = FastAPI()
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -18,52 +22,62 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# --- build pipeline ---
 embedder = Embedder()
-vector_store = VectorStore()
-llm = LocalLLM(model="llama3:latest")
+vector_store = VectorStore(
+    url=Config.QDRANT_URL,
+    collection_name=Config.COLLECTION_NAME
+)
+llm = LocalLLM(
+    model=Config.LLM_MODEL
+)
 
-rag = RAGChain(embedder, vector_store, llm)
+rag_chain = RAGChain(embedder, vector_store, llm)
+
+service = RAGService(rag_chain)
 
 
-@app.get("/")
-def home():
-    return {"status": "RAG API running"}
+@app.post("/query")
+def query(request: QueryRequest):
+    logger.info("/query endpoint called")
+    return service.query(request.query)
 
-
-@app.post("/query", response_model=QueryResponse)
-def query_rag(request: QueryRequest):
-
-    result = rag.generate(request.query)
-
-    return result
 
 @app.post("/stream")
-def stream_query(request: QueryRequest):
-
-    query = request.query
+def stream(request: QueryRequest):
 
     def event_generator():
 
-        # Step 1: Retrieve
-        chunks = rag.retrieve(query)
+        chunks = service.rag_chain._prepare_chunks(request.query)
 
-        # Step 2: Build prompt
-        prompt = rag.build_prompt(query, chunks)
-
-        # Step 3: Stream from LLM
-        for token in rag.llm.stream(prompt):
+        for token in service.stream(request.query):
             yield f"data: {json.dumps({'token': token})}\n\n"
 
-        # Final event (sources)
-        sources = [
-            {
-                "page": c.payload.get("page"),
-                "text": c.payload["text"][:150]
-            }
-            for c in chunks
-        ]
+        payload = {
+            "done": True,
+            "sources": [
+                {
+                    "page": c.payload.get("page"),
+                    "text": c.payload["text"][:120]
+                }
+                for c in chunks
+            ]
+        }
 
-        yield f"data: {json.dumps({'done': True, 'sources': sources})}\n\n"
-
+        yield f"data: {json.dumps(payload)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+@app.get("/health")
+def health():
+    return {
+        "status": "healthy"
+    }
+
+@app.get("/version")
+def version():
+    return {
+        "service": "production-rag-system",
+        "version": "0.1.0"
+    }
