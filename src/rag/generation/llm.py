@@ -33,23 +33,34 @@ class OpenAILLM:
 
 
 import requests
-
-
-import requests
 import json
+
+from src.core.config import Config
 
 class LocalLLM:
 
-    def __init__(self, model="llama3:latest"):
-        self.model = model
+    def __init__(self, model=None):
+        self.model = model or Config.LLM_MODEL
+        self.url = Config.OLLAMA_URL
 
-    def stream(self, prompt):
-        """
-        Generator for streaming tokens from Ollama
-        """
+    def __call__(self, prompt):
 
         response = requests.post(
-            "http://localhost:11434/api/generate",
+            f"{self.url}/api/generate",
+            json={
+                "model": self.model,
+                "prompt": prompt,
+                "stream": False
+            }
+        )
+
+        return response.json()["response"]
+
+
+    def stream(self, prompt):
+
+        response = requests.post(
+            f"{self.url}/api/generate",
             json={
                 "model": self.model,
                 "prompt": prompt,
@@ -61,8 +72,8 @@ class LocalLLM:
         for line in response.iter_lines():
             if line:
                 data = json.loads(line.decode("utf-8"))
-                if "response" in data:
-                    yield data["response"]
 
-                if data.get("done"):
-                    break
+                token = data.get("response", "")
+
+                if token:
+                    yield token

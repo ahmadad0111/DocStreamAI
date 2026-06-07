@@ -1,6 +1,6 @@
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams, PointStruct, SearchRequest
-
+from src.core.config import Config
 from src.core.logging import logger
 class VectorStore:
 
@@ -11,7 +11,7 @@ class VectorStore:
         vector_size=384
     ):
 
-        self.client = QdrantClient(url=url)
+        self.client = QdrantClient(url=Config.QDRANT_URL)
 
         self.collection_name = collection_name
         logger.info(f"Using collection: {self.collection_name}")
