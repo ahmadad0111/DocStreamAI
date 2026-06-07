@@ -1,5 +1,5 @@
 from src.core.logging import logger
-
+import time
 class RAGService:
 
     def __init__(self, rag_chain):

@@ -11,6 +11,7 @@ from src.rag.generation.rag_chain import RAGChain
 from fastapi.responses import StreamingResponse
 import json
 from src.core.config import Config
+from src.rag.memory.conversation_memory import ConversationMemory
 from src.core.logging import logger
 
 app = FastAPI()
@@ -24,7 +25,7 @@ app.add_middleware(
 )
 
 # --- build pipeline ---
-embedder = Embedder()
+embedder = Embedder(model_name=Config.EMBEDDING_MODEL )
 vector_store = VectorStore(
     url=Config.QDRANT_URL,
     collection_name=Config.COLLECTION_NAME
@@ -32,8 +33,8 @@ vector_store = VectorStore(
 llm = LocalLLM(
     model=Config.LLM_MODEL
 )
-
-rag_chain = RAGChain(embedder, vector_store, llm)
+memory = ConversationMemory()
+rag_chain = RAGChain(embedder, vector_store, llm,memory)
 
 service = RAGService(rag_chain)
 

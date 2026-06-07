@@ -5,3 +5,4 @@ fastapi
 uvicorn
 pymupdf
 langchain-text-splitters
+openai

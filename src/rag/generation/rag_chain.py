@@ -1,10 +1,11 @@
 from src.core.logging import logger
 class RAGChain:
 
-    def __init__(self, embedder, vector_store, llm):
+    def __init__(self, embedder, vector_store, llm,memory):
         self.embedder = embedder
         self.vector_store = vector_store
         self.llm = llm
+        self.memory = memory
 
     def retrieve(self, query, top_k=5):
         logger.info("Generating query embedding")
@@ -29,6 +30,8 @@ class RAGChain:
 
         context = "\n\n".join(context_blocks)
 
+        history = self.memory.get_context()
+
         prompt = f"""
             You are a precise RAG-based assistant.
 
@@ -40,6 +43,9 @@ class RAGChain:
             - Keep answer 5–7 lines max
             - Summarize in your own words
             - Always cite sources [Source X]
+
+            Conversation History:
+            {history}
 
             Context:
             {context}
@@ -61,6 +67,8 @@ class RAGChain:
 
         response = self.llm(prompt)
 
+        self.memory.add(query,response)
+
         return {
             "answer": response,
             "sources": [
@@ -73,7 +81,14 @@ class RAGChain:
         }
     def _prepare_chunks(self, query):
 
-        chunks = self.retrieve(query)
+        
+        retrieval_query = (
+            self.memory.get_context()
+            + "\n"
+            + query
+        )
+
+        chunks = self.retrieve(retrieval_query)
 
         # filter
         filtered = []
@@ -101,8 +116,8 @@ class RAGChain:
     def stream(self, query):
 
         chunks = self._prepare_chunks(query)
-
         prompt = self.build_prompt(query, chunks)
 
-        for token in self.llm.stream(prompt):
-            yield token
+        for chunk in self.llm.stream(prompt):
+            if chunk:
+                yield chunk
