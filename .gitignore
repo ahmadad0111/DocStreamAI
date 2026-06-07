@@ -164,6 +164,12 @@ venv.bak/
 # Rope project settings
 .ropeproject
 
+
+data/raw/*.pdf
+
+data/processed/
+
+
 # mkdocs documentation
 /site
 
