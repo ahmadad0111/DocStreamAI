@@ -1,21 +1,20 @@
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams, PointStruct, SearchRequest
 
-
+from src.core.logging import logger
 class VectorStore:
 
     def __init__(
         self,
+        url="http://localhost:6333",
         collection_name="rag_chunks",
         vector_size=384
     ):
-        self.client = QdrantClient(
-            host="localhost",
-            port=6333
-        )
+
+        self.client = QdrantClient(url=url)
 
         self.collection_name = collection_name
-
+        logger.info(f"Using collection: {self.collection_name}")
         self.vector_size = vector_size
 
         self._create_collection()

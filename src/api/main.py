@@ -10,6 +10,8 @@ from src.rag.generation.llm import LocalLLM
 from src.rag.generation.rag_chain import RAGChain
 from fastapi.responses import StreamingResponse
 import json
+from src.core.config import Config
+from src.core.logging import logger
 
 app = FastAPI()
 
@@ -23,8 +25,13 @@ app.add_middleware(
 
 # --- build pipeline ---
 embedder = Embedder()
-vector_store = VectorStore()
-llm = LocalLLM()
+vector_store = VectorStore(
+    url=Config.QDRANT_URL,
+    collection_name=Config.COLLECTION_NAME
+)
+llm = LocalLLM(
+    model=Config.LLM_MODEL
+)
 
 rag_chain = RAGChain(embedder, vector_store, llm)
 
@@ -33,6 +40,7 @@ service = RAGService(rag_chain)
 
 @app.post("/query")
 def query(request: QueryRequest):
+    logger.info("/query endpoint called")
     return service.query(request.query)
 
 
@@ -60,3 +68,16 @@ def stream(request: QueryRequest):
         yield f"data: {json.dumps(payload)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+@app.get("/health")
+def health():
+    return {
+        "status": "healthy"
+    }
+
+@app.get("/version")
+def version():
+    return {
+        "service": "production-rag-system",
+        "version": "0.1.0"
+    }

@@ -1,3 +1,4 @@
+from src.core.logging import logger
 class RAGChain:
 
     def __init__(self, embedder, vector_store, llm):
@@ -6,10 +7,11 @@ class RAGChain:
         self.llm = llm
 
     def retrieve(self, query, top_k=5):
-
+        logger.info("Generating query embedding")
         query_vec = self.embedder.model.encode(query).tolist()
-
+        logger.info("Searching vector database")
         results = self.vector_store.search(query_vec, top_k=top_k)
+        logger.info(f"Retrieved {len(results)} chunks")
 
         return results
 
